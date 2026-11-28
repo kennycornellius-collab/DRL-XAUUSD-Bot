@@ -45,18 +45,6 @@ def send_discord_alert(message, is_alert=False):
     except: 
         pass
 
-def fetch_macro_regime():
-    url = "https://raw.githubusercontent.com/kennycornellius-collab/AI-Macro-Analyst/main/regime.json"
-    try:
-        response = requests.get(url, timeout=5)
-        if response.status_code == 200:
-            regime_data = response.json()
-            return regime_data.get('expected_volatility', 'Unknown')
-    except Exception as e:
-        print(f"Failed to fetch macro regime: {e}")
-    
-    return "Unknown"
-
 def get_drl_observation():
     global PEAK_BALANCE
 
@@ -240,12 +228,6 @@ def main():
                 target_pos = 0
                 action_str = "HOLD/FLAT"
             
-            current_volatility = fetch_macro_regime()
-            if current_volatility in ["High", "Extreme"]:
-                print(f"MACRO OVERRIDE: {current_volatility} volatility expected. Forcing FLAT position.")
-                target_pos = 0
-                action_str = "CIRCUIT_BREAKER_FLAT"
-
             print(f"NN Action Value: {act_val:+.3f} -> Target: {action_str} | Current: {current_pos}")
 
             if target_pos != current_pos:

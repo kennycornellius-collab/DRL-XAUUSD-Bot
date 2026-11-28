@@ -1,6 +1,6 @@
 # DRL XAUUSD Trading Bot
 
-A Deep Reinforcement Learning trading agent for Gold (XAUUSD) on the M15 timeframe, built using **Soft Actor-Critic (SAC)** and trained with a custom **Walk-Forward Optimization (WFO)** pipeline. Includes a live execution bridge via MetaTrader 5 and a synchronized Macroeconomic Risk Circuit Breaker.
+A Deep Reinforcement Learning trading agent for Gold (XAUUSD) on the M15 timeframe, built using **Soft Actor-Critic (SAC)** and trained with a custom **Walk-Forward Optimization (WFO)** pipeline. Includes a live execution bridge via MetaTrader 5.
 
 > **Disclaimer:** This project is for educational and portfolio purposes only. It is not financial advice and should not be used with real capital without thorough due diligence.
 
@@ -18,34 +18,28 @@ The reward is the trade's raw dollar PnL each step, and a 20% cumulative drawdow
 
 ---
 
-## Multi-Repo Ecosystem
+## Macro Circuit Breaker (removed 2026-11-28)
 
-This bot is the execution layer of a three-repository automated quantitative system. The data extraction and sentiment analysis layers run independently via cloud automation, feeding this bot a fresh risk assessment without any manual intervention.
+Earlier versions of this bot were the execution layer of a three-repo system: a
+`forex-news-scraper` repo and a `macro-analyzer` repo (both on weekly GitHub Actions
+schedules, the latter classifying the week's USD news with the Gemini API) published a
+`regime.json`. The MT5 bridge polled it every M15 candle and forced a flat position when
+`expected_volatility` was `"High"` or `"Extreme"`.
 
-```
-[forex-news-scraper]          (GitHub Actions — runs every Monday)
-  Scrapes ForexFactory → filters high impact USD events → commits CSV to repository
-       │
-       ▼
-[macro-analyzer]              (GitHub Actions — runs every Monday @ 00:30 UTC)
-  Pulls filtered data from Repo 1
-  Sends events to Google Gemini API → outputs regime.json with expected_volatility
-  Commits regime.json to repository & broadcasts to Discord
-       │
-       ▼ (fetched via GitHub raw URL before each M15 candle decision)
-[drl-xauusd]                  (this repository)
-  Reads expected_volatility → if "High" or "Extreme" → CIRCUIT_BREAKER_FLAT
-```
+It was removed for three reasons:
+- **Fragile dependency.** The bot's live behaviour depended on two external repos,
+  scheduled CI and a third-party LLM API all working. The feed silently stopped
+  updating in May 2026 and stayed stuck at `"Extreme"`, which would have kept the bot
+  flat indefinitely without any error.
+- **Wrong granularity.** A weekly label can't distinguish the two hours around a CPI
+  release from the rest of the week, yet it gated a per-bar decision.
+- **Never validated, and nothing to protect yet.** The breaker was never backtested, and
+  a risk overlay is only worth having on top of a strategy with an edge, which the
+  agent doesn't have (see below).
 
----
-
-## The Macro Circuit Breaker
-
-One of the most well-known failure modes of algorithmic trading is the inability to navigate unpredictable economic news releases (CPI, FOMC, NFP). These events cause sharp, erratic price spikes that violate the statistical patterns the agent was trained on.
-
-After computing the DRL action each candle, the MT5 bridge fetches the latest `regime.json` from the macro analyzer repository. If the `expected_volatility` is `"High"` or `"Extreme"`, the bridge overrides the neural network's decision and forces a flat position.
-
-The check runs on every M15 candle close, not just at startup. If the macro regime updates mid-session, the bot will pick it up on the next candle.
+If a profitable strategy emerges, news risk will be revisited as a deterministic,
+backtested blackout window around scheduled high-impact events (historical calendar data,
+no live external dependency) rather than an LLM-generated weekly regime label.
 
 ---
 
@@ -77,7 +71,7 @@ Integrating macro data directly into the RL state space severely degraded perfor
 
 DRL agents excel at continuous, flowing data like technical price action but struggle with sparse, binary anomalies like news drops. The signal is too rare and too irregular for the agent to learn a clean policy around it.
 
-**The conclusion is separation of concerns.** The SAC model is left completely blind to macro events, allowing it to optimize purely for technical price action. Risk management is decoupled and handled deterministically by `mt5bridge.py`, which halts trading via API polling during high volatility windows. The experimental training script is preserved in `xau_macro.py` for reference.
+**The conclusion is separation of concerns.** The SAC model is left completely blind to macro events, allowing it to optimize purely for technical price action. Risk management was decoupled into a separate deterministic circuit breaker in `mt5bridge.py` (since removed, see [Macro Circuit Breaker](#macro-circuit-breaker-removed-2026-11-28)). The experimental training scripts are preserved in `experiments/macro_news/` for reference.
 
 ---
 
@@ -401,7 +395,7 @@ Results from this corrected process are in
 drl-xauusd/
 ├── xau.py                     # Training pipeline (environment, WFO loop, backtest)
 ├── features.py                # Shared M5-to-M15 feature pipeline used by both xau.py and mt5bridge.py
-├── mt5bridge.py               # Live execution bridge with macro circuit breaker
+├── mt5bridge.py               # Live execution bridge (MetaTrader 5)
 ├── sweeps/                    # Validation tooling (run as `python -m sweeps.<name>` from the root)
 │   ├── run_sweep.py           # Hyperparameter sweep driver (see Validation Methodology)
 │   ├── run_seed_sweep.py      # Seed-variance driver (see Validation Methodology)
@@ -474,7 +468,7 @@ Then run:
 python mt5bridge.py
 ```
 
-The bridge waits for each M15 candle close, builds the observation vector from live MT5 data, queries the macro regime, and either executes the agent's decision or engages the circuit breaker.
+The bridge waits for each M15 candle close, builds the observation vector from live MT5 data, and executes the agent's decision.
 
 ---
 
@@ -487,7 +481,6 @@ The bridge waits for each M15 candle close, builds the observation vector from l
 | Technical Indicators | `pandas-ta-classic` |
 | Live Execution | `MetaTrader5` |
 | Deep Learning Backend | `PyTorch` |
-| Macro Risk Filter | Gemini API (via macro-analyzer repo) |
 
 ---
 
@@ -520,4 +513,4 @@ The bridge waits for each M15 candle close, builds the observation vector from l
   broker-side stop either, so a crashed bot process leaves any open position completely
   unprotected
 - Generalization across different market regimes (trending vs. ranging) remains an open problem
-- The macro circuit breaker suppresses all new trades during high impact windows — a more refined approach could reduce position size rather than stop entirely
+- No news-risk handling in the live bridge since the macro circuit breaker was removed — to be revisited as a backtested event-calendar blackout only once a strategy with an edge exists
