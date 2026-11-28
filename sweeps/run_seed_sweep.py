@@ -43,7 +43,7 @@ from typing import Any, Dict, List, Optional
 
 from sweeps.sweep_common import run_parallel
 
-REAL_CSV = "data/data.csv"
+REAL_CSV = "data/xauusd_m5_histdata.csv"  # = xau.DATA_CSV
 
 
 def load_phase1_result(winner_name: str, phase1_sweep_dir: str) -> Optional[Dict[str, Any]]:

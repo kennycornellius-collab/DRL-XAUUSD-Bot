@@ -125,7 +125,7 @@ def fmt(x, nd=2):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--csv", default="data/data.csv")
+    ap.add_argument("--csv", default="data/xauusd_m5_histdata.csv")
     ap.add_argument("--random-seeds", type=int, default=200)
     ap.add_argument("--out-dir", default="runs/baselines")
     args = ap.parse_args()

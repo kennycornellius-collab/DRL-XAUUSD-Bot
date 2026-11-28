@@ -217,7 +217,7 @@ def to_positions(pred: np.ndarray, df, split, long_only: bool) -> np.ndarray:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--csv", default="data/data.csv")
+    ap.add_argument("--csv", default="data/xauusd_m5_histdata.csv")
     ap.add_argument("--retrain-every", type=int, default=4)
     ap.add_argument("--out-dir", default="runs/predictability")
     ap.add_argument("--placebo-seed", type=int, default=None,

@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
 
-def integrate_macro_data(price_csv="data/data.csv", news_csv="raw_historical_news.csv", output_csv="data_with_news.csv"):
+def integrate_macro_data(price_csv="data/xauusd_m5_histdata.csv", news_csv="raw_historical_news.csv", output_csv="data_with_news.csv"):
     print("Loading historical M5 price data")
     df_price = pd.read_csv(price_csv)
     df_price['timestamp'] = pd.to_datetime(df_price['timestamp'], utc=True)

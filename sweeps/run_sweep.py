@@ -59,7 +59,7 @@ SMOKE_CONFIGS: List[Dict[str, Any]] = [
     {"name": "smoke_c", "pretrain_timesteps": 500, "gradient_steps": 10, "batch_size": 32},
 ]
 
-REAL_CSV = "data/data.csv"
+REAL_CSV = "data/xauusd_m5_histdata.csv"  # = xau.DATA_CSV
 
 
 def write_thread_alloc(thread_alloc_path: str, active: int, logical_cores: int) -> None:

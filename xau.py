@@ -21,10 +21,26 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from features import compute_m15_features, MARKET_FEATURE_COLUMNS
 
 
-def prepare_data(csv_path: str) -> pd.DataFrame:
-    print(f"Loading data from {csv_path}...")
+# Canonical dataset: UTC M5 gold built from HistData M1 (python -m research.data_sources),
+# 2009-03 .. 2026-11. The old data/data.csv had broker-time timestamps (1h early during EU
+# DST) and a constant fake volume; it's kept only as data/legacy/data_broker_time.csv.
+DATA_CSV = "data/xauusd_m5_histdata.csv"
+# Default window = the span the agent/baselines were always evaluated on (same 26 pretrain /
+# 79 validation / 43 test weeks), so results stay comparable. Pass start=None/end=None
+# (or other dates) to use the full 2009-2026 history.
+DEFAULT_START = "2023-06-01"
+DEFAULT_END = "2026-03-28"
+
+
+def prepare_data(csv_path: str = DATA_CSV, start: Optional[str] = DEFAULT_START,
+                 end: Optional[str] = DEFAULT_END) -> pd.DataFrame:
+    print(f"Loading data from {csv_path} (window {start} .. {end})...")
     df_m5 = pd.read_csv(csv_path)
     df_m5['timestamp'] = pd.to_datetime(df_m5['timestamp'], utc=True)
+    if start is not None:
+        df_m5 = df_m5[df_m5['timestamp'] >= pd.Timestamp(start, tz="UTC")]
+    if end is not None:
+        df_m5 = df_m5[df_m5['timestamp'] < pd.Timestamp(end, tz="UTC")]
 
     df_m15 = compute_m15_features(df_m5)
     # %G (ISO week-based year), not %Y (Gregorian year) - %Y-W%V mislabels the last
@@ -555,7 +571,9 @@ def rollout_week(vec_env, predict_fn, week_label: str, on_transition=None) -> Di
 
 
 def run_wfo_pipeline(
-    csv_path: str,
+    csv_path: str = DATA_CSV,
+    start: Optional[str] = DEFAULT_START,
+    end: Optional[str] = DEFAULT_END,
     pretrain_weeks_count: int = 26,
     val_weeks_count: int = 79,
     pretrain_timesteps: int = 50_000,
@@ -581,7 +599,7 @@ def run_wfo_pipeline(
     thread_poller.start()
 
     os.makedirs(model_dir, exist_ok=True)
-    df = prepare_data(csv_path)
+    df = prepare_data(csv_path, start=start, end=end)
 
     weeks = sorted(df['week_label'].unique())
     if len(weeks) < pretrain_weeks_count + 1:
@@ -764,5 +782,4 @@ def generate_dummy_csv(path="dummy_xauusd.csv"):
     return path
 
 if __name__ == "__main__":
-    test_csv = "data/data.csv"
-    run_wfo_pipeline(test_csv)
+    run_wfo_pipeline(DATA_CSV)

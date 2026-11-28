@@ -56,7 +56,7 @@ def main():
     ap.add_argument("--weeks", type=int, default=40)
     args = ap.parse_args()
 
-    df = prepare_data("data/data.csv")
+    df = prepare_data()
     split = split_weeks(df)
     weeks = split.walk_forward_weeks[: args.weeks]
     rng = np.random.default_rng(0)

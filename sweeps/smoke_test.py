@@ -13,9 +13,9 @@ import tempfile
 
 import pandas as pd
 
-from xau import run_wfo_pipeline
+from xau import run_wfo_pipeline, DEFAULT_START
 
-REAL_CSV = "data/data.csv"
+REAL_CSV = "data/xauusd_m5_histdata.csv"  # = xau.DATA_CSV
 RAW_ROW_LIMIT = 20_000  # ~14-15 weeks of M5 bars, enough for pretrain+val+test below
 
 
@@ -24,7 +24,10 @@ def build_small_csv(dest_dir: str) -> str:
         raise SystemExit(f"{REAL_CSV} not found - smoke test needs a slice of real data to run against.")
 
     dest_path = os.path.join(dest_dir, "smoke_data.csv")
-    df = pd.read_csv(REAL_CSV, nrows=RAW_ROW_LIMIT)
+    # First RAW_ROW_LIMIT rows *inside* the default window, so run_wfo_pipeline's default
+    # date filter keeps them (the canonical CSV starts in 2009).
+    df = pd.read_csv(REAL_CSV)
+    df = df[pd.to_datetime(df["timestamp"], utc=True) >= pd.Timestamp(DEFAULT_START, tz="UTC")].head(RAW_ROW_LIMIT)
     df.to_csv(dest_path, index=False)
     return dest_path
 

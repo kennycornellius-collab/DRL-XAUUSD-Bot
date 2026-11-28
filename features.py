@@ -6,7 +6,12 @@ import pandas_ta_classic as ta  # noqa: F401  (registers the .ta accessor used b
 # for the observation vector. A single shared list so the two can't drift apart the way
 # ADX once did before compute_m15_features existed - both files import this instead of
 # hardcoding their own copy.
-MARKET_FEATURE_COLUMNS = ['open', 'high', 'low', 'close', 'volume', 'adx', 'atr', 'rsi', 'adx_h1']
+# 'volume' was removed (2026-11-28): the original training data had a constant placeholder
+# volume (always 5) and HistData has none, while live MT5 tick volume is real - the feature
+# was pure train/live mismatch. compute_m15_features still aggregates the column; it's just
+# not part of the observation. Changes the obs from Box(14,) to Box(13,): older checkpoints
+# (all from the no-edge era) are incompatible.
+MARKET_FEATURE_COLUMNS = ['open', 'high', 'low', 'close', 'adx', 'atr', 'rsi', 'adx_h1']
 
 
 def compute_m15_features(df_m5: pd.DataFrame) -> pd.DataFrame:
@@ -31,6 +36,9 @@ def compute_m15_features(df_m5: pd.DataFrame) -> pd.DataFrame:
       keeps e.g. 23:45 and 00:00 numerically adjacent instead of wrapping discontinuously.
     """
     df_m5 = df_m5.copy()
+    # Normalize to one datetime resolution: MT5 epoch seconds parse to datetime64[s] while
+    # CSV strings parse to [us]/[ns], and merge_asof below refuses mismatched key dtypes.
+    df_m5['timestamp'] = pd.to_datetime(df_m5['timestamp'], utc=True).astype('datetime64[ns, UTC]')
     df_m5.sort_values('timestamp', ascending=True, inplace=True)
     df_m5.reset_index(drop=True, inplace=True)
 

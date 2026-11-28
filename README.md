@@ -10,7 +10,7 @@ A Deep Reinforcement Learning trading agent for Gold (XAUUSD) on the M15 timefra
 
 Most DRL trading projects train once on a fixed historical window and call it done. This project takes a different approach — it uses a rolling walk-forward training loop that continuously fine-tunes the agent week-by-week on fresh out-of-sample data, mimicking how a real adaptive system would behave in a live market.
 
-The agent trades Gold (XAUUSD) on the M15 timeframe using Soft Actor-Critic (SAC) with a continuous action space — position size scales with the policy's own conviction rather than snapping to a fixed lot size — operating on a 14-dimensional observation vector combining normalized market features (price/volume, ADX, ATR, RSI, a higher-timeframe ADX, and cyclical time-of-day encoding) with live account state (position, unrealized PnL, current drawdown). A custom `WeeklyRollingBuffer` ensures the agent only trains on recent market regimes by purging the oldest week's experience at each rollover, preventing it from overfitting to stale conditions.
+The agent trades Gold (XAUUSD) on the M15 timeframe using Soft Actor-Critic (SAC) with a continuous action space — position size scales with the policy's own conviction rather than snapping to a fixed lot size — operating on a 13-dimensional observation vector combining normalized market features (price, ADX, ATR, RSI, a higher-timeframe ADX, and cyclical time-of-day encoding) with live account state (position, unrealized PnL, current drawdown). A custom `WeeklyRollingBuffer` ensures the agent only trains on recent market regimes by purging the oldest week's experience at each rollover, preventing it from overfitting to stale conditions.
 
 The reward is the trade's raw dollar PnL each step, and a 20% cumulative drawdown hard stop terminates episodes early — capital preservation is enforced structurally rather than through reward shaping (see [Reward Function](#reward-function) for why an earlier risk-adjusted-ratio reward was replaced with this simpler one).
 
@@ -77,15 +77,15 @@ DRL agents excel at continuous, flowing data like technical price action but str
 
 ## Architecture
 
-### Observation Space — `Box(14,)`
+### Observation Space — `Box(13,)`
 
 | Index | Feature | Description |
 |-------|---------|-------------|
-| 0–8 | Market Features | `open, high, low, close, volume, adx, atr, rsi, adx_h1` — normalized via rolling 200-candle min-max to `[-1, 1]` (`adx`/`atr`/`rsi` computed on M5 and backward-merged onto M15; `adx_h1` computed on H1 bars and merged with a +1h shift so no not-yet-closed H1 data leaks in — see `features.py`) |
-| 9 | Position | Continuous, `[-1, 1]` — see Action Space below |
-| 10 | Unrealized PnL | Scaled by ÷100 and clamped to `[-1, 1]` |
-| 11 | Drawdown % | Current drawdown from peak balance, clamped to `[-1, 1]` |
-| 12–13 | Session Time | `sin`/`cos` encoding of hour-of-day, so e.g. 23:45 and 00:00 stay numerically adjacent instead of wrapping discontinuously |
+| 0–7 | Market Features | `open, high, low, close, adx, atr, rsi, adx_h1` (volume was dropped in 2026-11: the training data's volume was a constant placeholder) — normalized via rolling 200-candle min-max to `[-1, 1]` (`adx`/`atr`/`rsi` computed on M5 and backward-merged onto M15; `adx_h1` computed on H1 bars and merged with a +1h shift so no not-yet-closed H1 data leaks in — see `features.py`) |
+| 8 | Position | Continuous, `[-1, 1]` — see Action Space below |
+| 9 | Unrealized PnL | Scaled by ÷100 and clamped to `[-1, 1]` |
+| 10 | Drawdown % | Current drawdown from peak balance, clamped to `[-1, 1]` |
+| 11–12 | Session Time | `sin`/`cos` encoding of hour-of-day, so e.g. 23:45 and 00:00 stay numerically adjacent instead of wrapping discontinuously |
 
 ### Action Space — `Box(1,)` continuous `[-1, 1]`
 
@@ -420,9 +420,11 @@ drl-xauusd/
 │       └── merge_news.py      # Merges historical economic event data into OHLCV
 ├── research/                  # Non-RL backtester + baseline scoreboard (`python -m research.baselines`)
 ├── tools/
-│   └── converter.py           # Utility to convert raw CSV timestamps to UTC format
-├── data/
-│   └── data.csv               # Raw M5 OHLCV (not included)
+│   ├── converter.py           # Convert a raw CSV to UTC (source timezone must be given explicitly)
+│   └── bridge_offline_check.py  # Tests mt5bridge's observation/timezone handling with a mocked MT5
+├── data/                      # Not included (gitignored)
+│   ├── xauusd_m5_histdata.csv # Canonical UTC M5 gold, 2009-2026 (built by research/data_sources.py)
+│   └── external/              # HistData M1 zips (gold, silver, dollar index) + FRED daily CSVs
 ├── runs/                      # All generated output, gitignored (not included):
 │                              #   models/, sweep_runs/, sweep_runs_seeds/, logs/, tensorboard_logs/
 └── README.md
@@ -440,11 +442,23 @@ pip install stable-baselines3 gymnasium pandas pandas-ta-classic MetaTrader5 tor
 
 ### 1. Prepare Data
 
-Ensure your base CSV has `timestamp, open, high, low, close, volume`. Then run:
+The canonical dataset is built from free HistData.com 1-minute bars (download the
+XAU/USD ASCII M1 files into `data/external/histdata/`), which are converted to true UTC:
 
 ```bash
-python tools/converter.py your_data.csv
+python -m research.data_sources      # -> data/xauusd_m5_histdata.csv
 ```
+
+To bring your own CSV (`timestamp, open, high, low, close, volume`) instead, convert it to
+UTC by naming its **source timezone** explicitly. Broker/MT5 exports are in server time,
+not UTC:
+
+```bash
+python tools/converter.py your_data.csv --source-tz Europe/Athens
+```
+
+Training and evaluation default to the 2023-06 .. 2026-03 window the results below were
+measured on (`DEFAULT_START`/`DEFAULT_END` in `xau.py`).
 
 To reproduce the macro experiment, also run:
 
@@ -525,10 +539,12 @@ The bridge waits for each M15 candle close, builds the observation vector from l
   broker-side stop either, so a crashed bot process leaves any open position completely
   unprotected
 - Generalization across different market regimes (trending vs. ranging) remains an open problem
-- **Data timezone bug (found 2026-11-28):** the original M5 dataset's timestamps are broker server
-  time labelled as UTC, so they are 1 hour early during EU daylight saving time (verified against
-  HistData M1). Prices are correct, but time-of-day/session features were mislabelled for ~7 months
-  a year. A corrected 2009-2026 UTC dataset can be built with `python -m research.data_sources`
+- **Data timezone bug (found and fixed 2026-11-28):** the original M5 dataset's timestamps were
+  broker server time labelled as UTC (1 hour early during EU daylight saving; verified against
+  HistData M1). The project now uses a true-UTC HistData-based dataset, `tools/converter.py`
+  requires an explicit source timezone, and `mt5bridge.py` converts MT5 server time to UTC
+  (auto-detected broker offset) and uses only completed bars. Phase 1 baselines re-run on the
+  corrected data gave the same conclusions
 - **Follow-up research (2026-11-28) found no edge in the inputs themselves:** with the RL agent
   out of the loop, walk-forward linear/tree models on M15 price features, and on daily cross-asset
   macro data (silver, dollar index, real/nominal yields, VIX; 2010-2026), never beat a

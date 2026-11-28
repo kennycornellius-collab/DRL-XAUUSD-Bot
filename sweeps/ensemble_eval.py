@@ -59,7 +59,7 @@ from tqdm import tqdm
 
 from xau import prepare_data, XAUEnv, rollout_week, build_segment_metrics, print_backtest_summary
 
-REAL_CSV = "data/data.csv"
+REAL_CSV = "data/xauusd_m5_histdata.csv"  # = xau.DATA_CSV
 
 
 def seed_model_dir(winner_name: str, seed: int, phase1_sweep_dir: Optional[str], seed_sweep_dir: str) -> str:

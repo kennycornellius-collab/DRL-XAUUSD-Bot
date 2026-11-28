@@ -26,6 +26,35 @@ DISCORD_USER_ID = ""
 
 PEAK_BALANCE = 0.0
 
+# MT5 bar/tick times are broker SERVER time (often UTC+2/+3 with EU daylight saving), not
+# UTC. Training data is true UTC (data/xauusd_m5_histdata.csv), so live timestamps must be
+# converted or session features and H1 bar boundaries drift by the broker offset. None =
+# auto-detect from a fresh tick (re-checked every call, so DST switches are picked up);
+# set e.g. 2 or 3 to force a fixed offset in hours.
+SERVER_UTC_OFFSET_HOURS = None
+_detected_offset_s = None
+
+
+def server_utc_offset_seconds(server_now_s=None, utc_now_s=None):
+    """Broker server-time offset from UTC in seconds, rounded to the nearest 30 min.
+    Uses the latest tick's server timestamp vs the local UTC clock; only trusts it when the
+    tick is fresh (within 2 min of a whole offset), otherwise keeps the last good value
+    (e.g. over the weekend when the last tick is stale). Returns None if never detected."""
+    global _detected_offset_s
+    if SERVER_UTC_OFFSET_HOURS is not None:
+        return int(SERVER_UTC_OFFSET_HOURS * 3600)
+    if server_now_s is None:
+        tick = mt5.symbol_info_tick(SYMBOL)
+        server_now_s = tick.time if tick is not None else None
+    if utc_now_s is None:
+        utc_now_s = time.time()
+    if server_now_s is not None:
+        diff = server_now_s - utc_now_s
+        off = round(diff / 1800) * 1800
+        if abs(diff - off) < 120 and abs(off) <= 14 * 3600:
+            _detected_offset_s = int(off)
+    return _detected_offset_s
+
 def connect_mt5():
     if not mt5.initialize():
         print("MT5 Initialization Failed")
@@ -53,16 +82,27 @@ def get_drl_observation():
     # pipeline instead of a different M15-native calculation. 1500 (not 1000) to leave
     # comfortable headroom past the trailing-200 window after the adx_h1 feature's own
     # ~14-hour H1 warmup (on top of the M5 indicators' own warmup) is dropped.
-    rates = mt5.copy_rates_from_pos(SYMBOL, mt5.TIMEFRAME_M5, 0, 1500)
+    # Start at position 1: position 0 is the still-forming M5 bar. Training only ever sees
+    # completed bars, so live must too.
+    rates = mt5.copy_rates_from_pos(SYMBOL, mt5.TIMEFRAME_M5, 1, 1500)
     if rates is None:
         print("Failed to get MT5 rates.")
         return None
 
+    offset_s = server_utc_offset_seconds()
+    if offset_s is None:
+        print("Broker UTC offset not detected yet (no fresh tick). Set SERVER_UTC_OFFSET_HOURS to override. Waiting")
+        return None
+
     df_m5 = pd.DataFrame(rates)
     df_m5.rename(columns={'tick_volume': 'volume'}, inplace=True)
-    df_m5['timestamp'] = pd.to_datetime(df_m5['time'], unit='s', utc=True)
+    df_m5['timestamp'] = pd.to_datetime(df_m5['time'] - offset_s, unit='s', utc=True)
 
     df_m15 = compute_m15_features(df_m5)
+    # Keep only fully closed M15 bars: the M15 bar starting at T needs the M5 bar starting
+    # at T+10min to be in the data.
+    last_m5_start = df_m5['timestamp'].max()
+    df_m15 = df_m15[df_m15['timestamp'] + pd.Timedelta(minutes=10) <= last_m5_start]
 
     hist_df = df_m15[MARKET_FEATURE_COLUMNS].tail(200)
     if len(hist_df) < 200:
