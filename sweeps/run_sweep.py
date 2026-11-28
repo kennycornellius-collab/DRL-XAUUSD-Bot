@@ -12,7 +12,7 @@ balance/peak carry-over (each week's starting balance depends on the previous we
 ending balance).
 
 Each run gets its own timestamped directory under sweep_runs/<run_id>/ (run_id defaults
-to the launch time, e.g. sweep_runs/20260819_195817/) so two separate sweeps can never
+to the launch time, e.g. runs/sweep_runs/20260819_195817/) so two separate sweeps can never
 collide even if they happen to pick the same winning config name - this bit a real run
 on 2026-08-19, when a later sweep's Phase 2 silently overwrote an earlier era's trained
 checkpoints because both wrote to the same config-name subdirectory with no run
@@ -23,12 +23,12 @@ collected as JSON per run plus an aggregated summary.json, and a ranking table i
 printed using ONLY the validation-segment metrics -- test-segment results are saved to
 disk but deliberately not printed here, so they aren't glanced at before a winner is
 chosen. The printed run_id is what a follow-up run_seed_sweep.py/ensemble_eval.py call
-needs to pass as --phase1-sweep-dir (e.g. sweep_runs/20260819_195817).
+needs to pass as --phase1-sweep-dir (e.g. runs/sweep_runs/20260819_195817).
 
 Usage:
-    python run_sweep.py                      # real Phase 1 sweep, 4 parallel workers
-    python run_sweep.py --max-parallel 2      # fewer concurrent workers
-    python run_sweep.py --smoke               # tiny configs + tiny data slice, for
+    python -m sweeps.run_sweep                      # real Phase 1 sweep, 4 parallel workers
+    python -m sweeps.run_sweep --max-parallel 2      # fewer concurrent workers
+    python -m sweeps.run_sweep --smoke               # tiny configs + tiny data slice, for
                                                  verifying the driver itself before a
                                                  real multi-hour run
 """
@@ -126,7 +126,7 @@ def main():
     parser.add_argument("--max-parallel", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--csv", default=REAL_CSV)
-    parser.add_argument("--sweep-dir", default="sweep_runs")
+    parser.add_argument("--sweep-dir", default="runs/sweep_runs")
     parser.add_argument("--run-id", default=None, help="Subdirectory name under --sweep-dir for this run. Defaults to the launch timestamp so separate runs can never collide.")
     parser.add_argument("--smoke", action="store_true", help="Run tiny configs against a small data slice to verify the driver itself.")
     args = parser.parse_args()

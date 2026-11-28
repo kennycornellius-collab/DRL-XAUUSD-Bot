@@ -19,7 +19,7 @@ Reporting mirrors every prior era's Phase 1/Phase 2 protocol: validation-only ra
 between combine methods first, test revealed only for the validation-ranked winner.
 
 --seed-sweep-dir must point at the exact timestamped run_seed_sweep.py output directory
-being evaluated (as printed by that script, e.g. sweep_runs_seeds/20260819_195954) -
+being evaluated (as printed by that script, e.g. runs/sweep_runs_seeds/20260819_195954) -
 there is no bare-folder default, since a run_id-less "sweep_runs_seeds" no longer
 identifies a single run. This script's own output (<winner-name>_ensemble_summary.json)
 is written into --seed-sweep-dir alongside the seeds it evaluated, not a fresh
@@ -28,24 +28,24 @@ timestamp, since it isn't producing new trained artifacts.
 --phase1-sweep-dir is only needed if run_seed_sweep.py reused an existing Phase 1 seed
 42 (its default behavior) rather than training all seeds fresh via --no-reuse-seed42 -
 in that case it must point at that Phase 1 run's exact directory, e.g.
-sweep_runs/20260819_195817. Omit it when every seed (including 42) was trained by the
+runs/sweep_runs/20260819_195817. Omit it when every seed (including 42) was trained by the
 same run_seed_sweep.py invocation.
 
 Usage:
     # Full 5-seed ensemble, both combine methods - seed 42 reused from Phase 1
-    python ensemble_eval.py --winner-name 150k_500_256 \
-        --phase1-sweep-dir sweep_runs/20260819_195817 \
-        --seed-sweep-dir sweep_runs_seeds/20260819_195954
+    python -m sweeps.ensemble_eval --winner-name 150k_500_256 \
+        --phase1-sweep-dir runs/sweep_runs/20260819_195817 \
+        --seed-sweep-dir runs/sweep_runs_seeds/20260819_195954
 
     # Same, but all 5 seeds (including 42) were trained together via
     # run_seed_sweep.py --no-reuse-seed42 - no --phase1-sweep-dir needed
-    python ensemble_eval.py --winner-name 150k_500_256 \
-        --seed-sweep-dir sweep_runs_seeds/20260820_090000
+    python -m sweeps.ensemble_eval --winner-name 150k_500_256 \
+        --seed-sweep-dir runs/sweep_runs_seeds/20260820_090000
 
     # Single-seed replay check (see plan.md verification step 2) - a 1-seed "ensemble"
     # must reproduce that seed's already-recorded results.json numbers almost exactly
-    python ensemble_eval.py --winner-name 150k_500_256 --seeds 43 --combine mean \
-        --seed-sweep-dir sweep_runs_seeds/20260819_195954
+    python -m sweeps.ensemble_eval --winner-name 150k_500_256 --seeds 43 --combine mean \
+        --seed-sweep-dir runs/sweep_runs_seeds/20260819_195954
 """
 import argparse
 import json
@@ -223,8 +223,8 @@ def main():
     parser.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44, 45, 46])
     parser.add_argument("--combine", choices=["mean", "median", "both"], default="both")
     parser.add_argument("--csv", default=REAL_CSV)
-    parser.add_argument("--phase1-sweep-dir", default=None, help="Exact timestamped run_sweep.py output directory holding a reused seed 42's checkpoints, e.g. sweep_runs/20260819_195817. Only needed if seed 42 isn't already present under --seed-sweep-dir (i.e. run_seed_sweep.py reused it from Phase 1 rather than training it fresh).")
-    parser.add_argument("--seed-sweep-dir", required=True, help="Exact timestamped run_seed_sweep.py output directory holding seeds 43-46's checkpoints, e.g. sweep_runs_seeds/20260819_195954.")
+    parser.add_argument("--phase1-sweep-dir", default=None, help="Exact timestamped run_sweep.py output directory holding a reused seed 42's checkpoints, e.g. runs/sweep_runs/20260819_195817. Only needed if seed 42 isn't already present under --seed-sweep-dir (i.e. run_seed_sweep.py reused it from Phase 1 rather than training it fresh).")
+    parser.add_argument("--seed-sweep-dir", required=True, help="Exact timestamped run_seed_sweep.py output directory holding seeds 43-46's checkpoints, e.g. runs/sweep_runs_seeds/20260819_195954.")
     parser.add_argument("--pretrain-weeks-count", type=int, default=26)
     parser.add_argument("--val-weeks-count", type=int, default=79)
     parser.add_argument("--min-week-rows", type=int, default=50)

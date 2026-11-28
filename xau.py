@@ -565,7 +565,7 @@ def run_wfo_pipeline(
     replay_window_weeks: int = 4,
     min_week_rows: int = 50,
     seed: int = 42,
-    model_dir: str = "./models",
+    model_dir: str = "runs/models",
     tb_log_name: str = "SAC_Pretrain",
     num_torch_threads: Optional[int] = None,
     thread_alloc_path: Optional[str] = None,
@@ -605,7 +605,7 @@ def run_wfo_pipeline(
         buffer_size=buffer_size,
         seed=seed,
         verbose=1,
-        tensorboard_log="./tensorboard_logs/"
+        tensorboard_log="runs/tensorboard_logs/"
     )
 
     cb = WeekRolloverCallback(verbose=1)

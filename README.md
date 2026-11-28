@@ -372,20 +372,23 @@ The corrected process:
    mean ± standard deviation is reported instead of a single point estimate.
 
 This is implemented by five scripts:
-- `run_sweep.py` — trains and ranks several hyperparameter configs (steps 1–2 above),
+- `sweeps/run_sweep.py` — trains and ranks several hyperparameter configs (steps 1–2 above),
   running them concurrently as separate processes. Each invocation writes to its own
-  timestamped `sweep_runs/<run_id>/` directory so two runs can never collide.
-- `run_seed_sweep.py` — reruns one chosen config across multiple seeds (step 4),
+  timestamped `runs/sweep_runs/<run_id>/` directory so two runs can never collide.
+- `sweeps/run_seed_sweep.py` — reruns one chosen config across multiple seeds (step 4),
   reusing a result already produced by `run_sweep.py` where possible instead of
-  re-running that seed. Writes to `sweep_runs_seeds/<run_id>/`.
-- `sweep_common.py` — the shared process-parallel execution engine both drivers above
+  re-running that seed. Writes to `runs/sweep_runs_seeds/<run_id>/`.
+- `sweeps/sweep_common.py` — the shared process-parallel execution engine both drivers above
   use.
-- `ensemble_eval.py` — replays the walk-forward backtest driving several already-trained
+- `sweeps/ensemble_eval.py` — replays the walk-forward backtest driving several already-trained
   seeds' checkpoints at once (no training), combining their per-step actions by mean or
   median — used for the seed-ensembling investigation (era 4 above).
-- `smoke_test.py` — runs the same training pipeline against a small data slice with
+- `sweeps/smoke_test.py` — runs the same training pipeline against a small data slice with
   tiny step counts, to catch pipeline bugs in seconds instead of after a multi-hour
   real run.
+
+The sweep scripts import `xau.py` from the repo root, so run them as modules from the
+root, e.g. `python -m sweeps.run_sweep`, `python -m sweeps.smoke_test`.
 
 Results from this corrected process are in
 [Hyperparameter Experiment Results](#hyperparameter-experiment-results) above.
@@ -396,25 +399,26 @@ Results from this corrected process are in
 
 ```
 drl-xauusd/
-├── xau.py                   # Training pipeline (environment, WFO loop, backtest)
-├── xau_macro.py             # Experimental macro state-space integration (see experiment above)
-├── mt5bridge.py             # Live execution bridge with macro circuit breaker
-├── features.py               # Shared M5-to-M15 feature pipeline used by both xau.py and mt5bridge.py
-├── converter.py             # Utility to convert raw CSV timestamps to UTC format
-├── merge_news.py            # Merges historical Hugging Face economic event data into OHLCV
-├── smoke_test.py             # Fast pipeline sanity check on a small data slice
-├── run_sweep.py               # Hyperparameter sweep driver (see Validation Methodology)
-├── run_seed_sweep.py          # Seed-variance driver (see Validation Methodology)
-├── sweep_common.py            # Shared process-parallel execution engine for the two drivers above
-├── ensemble_eval.py           # Inference-time seed-ensembling evaluator (no training)
+├── xau.py                     # Training pipeline (environment, WFO loop, backtest)
+├── features.py                # Shared M5-to-M15 feature pipeline used by both xau.py and mt5bridge.py
+├── mt5bridge.py               # Live execution bridge with macro circuit breaker
+├── sweeps/                    # Validation tooling (run as `python -m sweeps.<name>` from the root)
+│   ├── run_sweep.py           # Hyperparameter sweep driver (see Validation Methodology)
+│   ├── run_seed_sweep.py      # Seed-variance driver (see Validation Methodology)
+│   ├── sweep_common.py        # Shared process-parallel execution engine for the two drivers above
+│   ├── ensemble_eval.py       # Inference-time seed-ensembling evaluator (no training)
+│   └── smoke_test.py          # Fast pipeline sanity check on a small data slice
+├── experiments/
+│   └── macro_news/            # The concluded macro state-space experiment (see above)
+│       ├── xau_macro.py       # Experimental training pipeline with news in the observation
+│       ├── fetcher_history.py # Pulls historical Forex Factory calendar data from Hugging Face
+│       └── merge_news.py      # Merges historical economic event data into OHLCV
+├── tools/
+│   └── converter.py           # Utility to convert raw CSV timestamps to UTC format
 ├── data/
-│   ├── data.csv             # Raw M5 OHLCV (not included)
-│   └── data_with_news.csv   # Merged dataset with news flags (not included)
-├── models/
-│   └── *.zip                # Saved weekly model checkpoints (not included)
-├── sweep_runs/                # Phase 1 sweep output, gitignored (not included)
-├── sweep_runs_seeds/           # Phase 2 seed-variance output, gitignored (not included)
-├── archive/                    # Superseded checkpoints/results from earlier eras, gitignored (not included)
+│   └── data.csv               # Raw M5 OHLCV (not included)
+├── runs/                      # All generated output, gitignored (not included):
+│                              #   models/, sweep_runs/, sweep_runs_seeds/, logs/, tensorboard_logs/
 └── README.md
 ```
 
@@ -433,13 +437,14 @@ pip install stable-baselines3 gymnasium pandas pandas-ta-classic MetaTrader5 tor
 Ensure your base CSV has `timestamp, open, high, low, close, volume`. Then run:
 
 ```bash
-python converter.py your_data.csv
+python tools/converter.py your_data.csv
 ```
 
 To reproduce the macro experiment, also run:
 
 ```bash
-python merge_news.py
+python experiments/macro_news/fetcher_history.py
+python experiments/macro_news/merge_news.py
 ```
 
 ### 2. Train the Agent
@@ -452,14 +457,14 @@ This will:
 - Pretrain on the first 26 weeks
 - Walk-forward fine-tune week by week
 - Print the out-of-sample backtest summary
-- Save model checkpoints to `./models/`
+- Save model checkpoints to `runs/models/`
 
 ### 3. Run Live (MT5 Bridge)
 
 Configure the settings at the top of `mt5bridge.py`:
 ```python
 SYMBOL      = "XAUUSDm"         # Your broker's gold symbol
-MODEL_PATH  = "./models/..."    # Path to your chosen weekly checkpoint
+MODEL_PATH  = "runs/models/..." # Path to your chosen weekly checkpoint
 DISCORD_WEBHOOK_URL = ""        # Optional: Discord alert webhook
 DISCORD_USER_ID     = ""        # Optional: Discord user ID for pings
 ```

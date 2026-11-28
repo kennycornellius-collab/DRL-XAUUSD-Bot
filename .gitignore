@@ -1,19 +1,18 @@
-model1/
-
-models/
-
-tensorboard_logs/
-
+# Local environment
 venv/
+__pycache__/
 
+# Market data (supply your own, see README)
 data/
 
-__pycache__
+# All generated output: checkpoints, sweep runs, driver logs, TensorBoard
+runs/
 
-sweep_runs/
+# Live-bridge model folder (see MODEL_PATH in mt5bridge.py)
+model1/
 
-sweep_runs_seeds/
-
-logs/
-
+# Local working notes (kept untracked on purpose)
+CLAUDE.md
+plan.md
+progress.md
 archive/

@@ -276,7 +276,7 @@ class WeekRolloverCallback(BaseCallback):
 
 
 def run_wfo_pipeline(csv_path: str):
-    os.makedirs("./models", exist_ok=True)
+    os.makedirs("runs/macro_models", exist_ok=True)
     df = prepare_data(csv_path)
 
     weeks = sorted(df['week_label'].unique())
@@ -302,7 +302,7 @@ def run_wfo_pipeline(csv_path: str):
         buffer_size=MAX_BUFFER_SIZE,
         seed=42,
         verbose=1, 
-        tensorboard_log="./tensorboard_logs/"
+        tensorboard_log="runs/tensorboard_logs/"
     )
 
     cb = WeekRolloverCallback(verbose=1)
@@ -310,7 +310,7 @@ def run_wfo_pipeline(csv_path: str):
 
     model.learn(total_timesteps=50_000, callback=cb, tb_log_name="SAC_Pretrain")
     print(f"Pre-training complete. Wall time: {time.time() - start_time:.2f}s")
-    model.save("./models/sac_xauusd_pretrained.zip")
+    model.save("runs/macro_models/sac_xauusd_pretrained.zip")
 
     oos_equity_curve = [10000.0]
 
@@ -353,7 +353,7 @@ def run_wfo_pipeline(csv_path: str):
         model.logger.record("wfo/buffer_occupancy", occupancy)
         model.logger.dump(step=step_idx) 
 
-        model.save(f"./models/sac_xauusd_week_{w}.zip")
+        model.save(f"runs/macro_models/sac_xauusd_week_{w}.zip")
         
         elapsed = time.time() - loop_start
         tqdm.write(f"| WFO Complete: {w} | Reward: {ep_reward:7.2f} | PnL: ${ep_pnl:7.2f} | Buffer Occ: {occupancy}/{MAX_BUFFER_SIZE} | Time: {elapsed:5.2f}s |")

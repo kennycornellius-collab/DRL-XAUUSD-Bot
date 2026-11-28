@@ -5,7 +5,7 @@ tiny step counts, so plumbing bugs (env stepping, buffer purge, checkpointing, t
 validation/test segment split) surface in seconds/minutes instead of after a multi-hour
 real run.
 
-Usage: python smoke_test.py
+Usage: python -m sweeps.smoke_test
 """
 import os
 import shutil
