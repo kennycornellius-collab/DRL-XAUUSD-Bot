@@ -165,6 +165,17 @@ validation/test split ([methodology](#hyperparameter-validation-methodology)):
 | 3. Reward horizon (100-step) | Same, narrower — both retired, reverted | -1.10% ± 5.34% | -2.10% ± 4.73% |
 | 6. Raw-PnL reward | Reward audit fix: reward = raw step PnL | -5.92% ± 3.82% | -6.69% ± 8.01% |
 | **Buy-and-hold** (benchmark) | Just holding gold over the same window | **+64.26%** | **+35.72%** |
+| **Always long 1 oz** (fair benchmark) | Same sizing, costs and weekly flattening as the agent | **+12.56%** | **+9.21%** |
+| Random entries (200 seeds) | Random long/flat/short, mean hold 10 bars | -4.84% (95th pct +2.16%) | -2.79% (95th pct +13.77%) |
+
+> **Correction (2026-11-28):** the +64%/+36% buy-and-hold row is the gold *price* change,
+> i.e. 100% notional exposure. The agent's maximum position is 1 oz on a $10k account
+> (only ~0.2-0.45x exposure over 2023-26), so that row was never a reachable bar. The
+> fair comparison is *always long 1 oz* through the same backtest: +12.56% / +9.21%.
+> The conclusion still stands. Every agent era falls below that, and below the random
+> long/flat noise floor's mean (+3.7%). The best era sits inside the random long/short
+> spread. See `research/` (`python -m research.baselines`) for the full baseline
+> scoreboard, produced by a backtester verified bit-exact against `XAUEnv`.
 
 Era 2 (position sizing + richer features) has the best validation mean of any
 configuration tried and is the current code baseline — but even there, standard
@@ -407,6 +418,7 @@ drl-xauusd/
 │       ├── xau_macro.py       # Experimental training pipeline with news in the observation
 │       ├── fetcher_history.py # Pulls historical Forex Factory calendar data from Hugging Face
 │       └── merge_news.py      # Merges historical economic event data into OHLCV
+├── research/                  # Non-RL backtester + baseline scoreboard (`python -m research.baselines`)
 ├── tools/
 │   └── converter.py           # Utility to convert raw CSV timestamps to UTC format
 ├── data/
