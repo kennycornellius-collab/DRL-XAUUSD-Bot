@@ -525,4 +525,12 @@ The bridge waits for each M15 candle close, builds the observation vector from l
   broker-side stop either, so a crashed bot process leaves any open position completely
   unprotected
 - Generalization across different market regimes (trending vs. ranging) remains an open problem
+- **Data timezone bug (found 2026-11-28):** the original M5 dataset's timestamps are broker server
+  time labelled as UTC, so they are 1 hour early during EU daylight saving time (verified against
+  HistData M1). Prices are correct, but time-of-day/session features were mislabelled for ~7 months
+  a year. A corrected 2009-2026 UTC dataset can be built with `python -m research.data_sources`
+- **Follow-up research (2026-11-28) found no edge in the inputs themselves:** with the RL agent
+  out of the loop, walk-forward linear/tree models on M15 price features, and on daily cross-asset
+  macro data (silver, dollar index, real/nominal yields, VIX; 2010-2026), never beat a
+  shuffled-data placebo or random-entry noise floor after costs (`research/`)
 - No news-risk handling in the live bridge since the macro circuit breaker was removed — to be revisited as a backtested event-calendar blackout only once a strategy with an edge exists
